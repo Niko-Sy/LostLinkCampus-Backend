@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.OperationLogMapper">
+    <insert id="insert">
+        INSERT INTO operation_log(user_id, module, operation, request_method, request_url, request_param, ip_address, result_status, error_msg)
+        VALUES (#{userId}, #{module}, #{operation}, #{requestMethod}, #{requestUrl}, #{requestParam}, #{ipAddress}, #{resultStatus}, #{errorMsg})
+    </insert>
+
+    <select id="selectPage" resultType="com.example.lostfound.entity.OperationLog">
+        SELECT * FROM operation_log ORDER BY create_time DESC LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM operation_log
+    </select>
+
+    <delete id="clearBefore">
+        DELETE FROM operation_log WHERE create_time &lt; #{beforeTime}
+    </delete>
+</mapper>

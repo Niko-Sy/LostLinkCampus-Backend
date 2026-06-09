@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.ItemMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO lost_found_item(
+            user_id, category_id, item_type, title, description, location, event_time,
+            contact_info, is_public_contact, status, expire_time
+        )
+        VALUES (
+            #{userId}, #{categoryId}, #{itemType}, #{title}, #{description}, #{location}, #{eventTime},
+            #{contactInfo}, #{isPublicContact}, #{status}, #{expireTime}
+        )
+    </insert>
+
+    <select id="selectById" resultType="com.example.lostfound.entity.LostFoundItem">
+        SELECT * FROM lost_found_item WHERE id = #{id}
+    </select>
+
+    <select id="selectDetailById" resultType="com.example.lostfound.vo.ItemDetailVO">
+        SELECT i.*, c.category_name, u.nickname AS publisher_name
+        FROM lost_found_item i
+        LEFT JOIN item_category c ON i.category_id = c.id
+        LEFT JOIN sys_user u ON i.user_id = u.id
+        WHERE i.id = #{id}
+    </select>
+
+    <sql id="itemPageWhere">
+        WHERE 1 = 1
+        <if test="itemType != null and itemType != ''">
+            AND i.item_type = #{itemType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (i.title LIKE CONCAT('%', #{keyword}, '%')
+                 OR i.description LIKE CONCAT('%', #{keyword}, '%')
+                 OR i.location LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="categoryId != null">
+            AND i.category_id = #{categoryId}
+        </if>
+        <if test="status != null and status != ''">
+            AND i.status = #{status}
+        </if>
+        <if test="userId != null">
+            AND i.user_id = #{userId}
+        </if>
+        <if test="startTime != null">
+            AND i.event_time &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND i.event_time &lt;= #{endTime}
+        </if>
+    </sql>
+
+    <select id="selectItemPage" resultType="com.example.lostfound.vo.ItemListVO">
+        SELECT
+            i.id,
+            i.title,
+            i.item_type,
+            i.location,
+            i.event_time,
+            i.status,
+            i.expire_time,
+            i.view_count,
+            i.claim_count,
+            c.category_name,
+            u.nickname AS publisher_name,
+            (
+                SELECT image_url
+                FROM item_image img
+                WHERE img.item_id = i.id
+                ORDER BY img.sort_order ASC, img.id ASC
+                LIMIT 1
+            ) AS cover_image
+        FROM lost_found_item i
+        LEFT JOIN item_category c ON i.category_id = c.id
+        LEFT JOIN sys_user u ON i.user_id = u.id
+        <include refid="itemPageWhere"/>
+        ORDER BY
+        <choose>
+            <when test="sortBy == 'expireSoon'">i.expire_time ASC</when>
+            <when test="sortBy == 'eventTime'">i.event_time DESC</when>
+            <otherwise>i.create_time DESC</otherwise>
+        </choose>
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countItemPage" resultType="long">
+        SELECT COUNT(1)
+        FROM lost_found_item i
+        <include refid="itemPageWhere"/>
+    </select>
+
+    <select id="selectSimilarItems" resultType="com.example.lostfound.vo.ItemListVO">
+        SELECT
+            i.id, i.title, i.item_type, i.location, i.event_time, i.status, c.category_name
+        FROM lost_found_item i
+        LEFT JOIN item_category c ON i.category_id = c.id
+        WHERE i.item_type = #{itemType}
+          AND i.category_id = #{categoryId}
+          AND i.status IN ('PENDING_REVIEW', 'AVAILABLE', 'CLAIMING')
+          AND ABS(TIMESTAMPDIFF(DAY, i.event_time, #{eventTime})) &lt;= 2
+          AND (
+              i.title LIKE CONCAT('%', #{keyword}, '%')
+              OR #{keyword} LIKE CONCAT('%', i.title, '%')
+              OR i.location LIKE CONCAT('%', #{location}, '%')
+              OR #{location} LIKE CONCAT('%', i.location, '%')
+          )
+        ORDER BY i.create_time DESC
+        LIMIT 10
+    </select>
+
+    <update id="updateUserEditable">
+        UPDATE lost_found_item
+        SET category_id = #{categoryId},
+            item_type = #{itemType},
+            title = #{title},
+            description = #{description},
+            location = #{location},
+            event_time = #{eventTime},
+            contact_info = #{contactInfo},
+            is_public_contact = #{isPublicContact},
+            expire_time = #{expireTime},
+            status = 'PENDING_REVIEW',
+            version = version + 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND status IN ('DRAFT', 'PENDING_REVIEW', 'REJECTED')
+    </update>
+
+    <update id="updateItemStatusWithCondition">
+        UPDATE lost_found_item
+        SET status = #{newStatus},
+            review_user_id = COALESCE(#{operatorId}, review_user_id),
+            review_remark = COALESCE(#{remark}, review_remark),
+            review_time = CASE WHEN #{operatorId} IS NULL THEN review_time ELSE NOW() END,
+            complete_time = CASE WHEN #{newStatus} = 'CLAIMED' THEN NOW() ELSE complete_time END,
+            version = version + 1
+        WHERE id = #{itemId}
+          AND status = #{oldStatus}
+    </update>
+
+    <update id="approveItem">
+        UPDATE lost_found_item
+        SET status = 'AVAILABLE',
+            review_user_id = #{adminId},
+            review_time = NOW(),
+            review_remark = #{remark},
+            version = version + 1
+        WHERE id = #{id}
+          AND status = 'PENDING_REVIEW'
+    </update>
+
+    <update id="rejectItem">
+        UPDATE lost_found_item
+        SET status = 'REJECTED',
+            review_user_id = #{adminId},
+            review_time = NOW(),
+            review_remark = #{reason},
+            version = version + 1
+        WHERE id = #{id}
+          AND status = 'PENDING_REVIEW'
+    </update>
+
+    <update id="removeItem">
+        UPDATE lost_found_item
+        SET status = 'REMOVED',
+            removed_reason = #{reason},
+            version = version + 1
+        WHERE id = #{id}
+          AND status NOT IN ('CLAIMED', 'REMOVED')
+    </update>
+
+    <update id="withdrawItem">
+        UPDATE lost_found_item
+        SET status = 'REMOVED',
+            removed_reason = #{reason},
+            version = version + 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND status = 'PENDING_REVIEW'
+    </update>
+
+    <delete id="deleteUserItem">
+        DELETE FROM lost_found_item
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND status IN ('DRAFT', 'PENDING_REVIEW', 'REJECTED', 'EXPIRED')
+    </delete>
+
+    <select id="countEffectiveClaims" resultType="int">
+        SELECT COUNT(1)
+        FROM claim_application
+        WHERE item_id = #{itemId}
+          AND status IN ('PENDING', 'NEED_MORE', 'APPROVED', 'COMPLETED')
+    </select>
+
+    <update id="markFound">
+        UPDATE lost_found_item
+        SET status = 'CLAIMED',
+            complete_time = NOW(),
+            version = version + 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND item_type = 'LOST'
+          AND status IN ('AVAILABLE', 'CLAIMING')
+    </update>
+
+    <update id="increaseViewCount">
+        UPDATE lost_found_item SET view_count = view_count + 1 WHERE id = #{id}
+    </update>
+
+    <update id="increaseClaimCount">
+        UPDATE lost_found_item SET claim_count = claim_count + 1 WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE lost_found_item
+        SET status = #{status}, version = version + 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatusIfCurrent">
+        UPDATE lost_found_item
+        SET status = #{newStatus},
+            version = version + 1
+        WHERE id = #{id}
+          AND status = #{oldStatus}
+    </update>
+
+    <select id="selectExpiredItems" resultType="com.example.lostfound.entity.LostFoundItem">
+        SELECT *
+        FROM lost_found_item
+        WHERE expire_time &lt; NOW()
+          AND status IN ('AVAILABLE', 'CLAIMING', 'WAIT_HANDOVER')
+        ORDER BY expire_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="batchExpireItems">
+        UPDATE lost_found_item
+        SET status = 'EXPIRED',
+            version = version + 1
+        WHERE id IN
+        <foreach collection="itemIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND status IN ('AVAILABLE', 'CLAIMING', 'WAIT_HANDOVER')
+    </update>
+</mapper>

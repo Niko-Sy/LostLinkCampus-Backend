@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.HandoverMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO handover_record(item_id, claim_id, publisher_id, applicant_id, handover_code, status)
+        VALUES (#{itemId}, #{claimId}, #{publisherId}, #{applicantId}, #{handoverCode}, #{status})
+    </insert>
+
+    <select id="selectById" resultType="com.example.lostfound.entity.HandoverRecord">
+        SELECT * FROM handover_record WHERE id = #{id}
+    </select>
+
+    <select id="selectDetailById" resultType="com.example.lostfound.vo.HandoverVO">
+        SELECT
+            h.*,
+            i.title AS item_title,
+            pu.nickname AS publisher_name,
+            au.nickname AS applicant_name
+        FROM handover_record h
+        LEFT JOIN lost_found_item i ON h.item_id = i.id
+        LEFT JOIN sys_user pu ON h.publisher_id = pu.id
+        LEFT JOIN sys_user au ON h.applicant_id = au.id
+        WHERE h.id = #{id}
+    </select>
+
+    <sql id="handoverWhere">
+        WHERE 1 = 1
+        <if test="userId != null">
+            AND (h.publisher_id = #{userId} OR h.applicant_id = #{userId})
+        </if>
+        <if test="status != null and status != ''">
+            AND h.status = #{status}
+        </if>
+    </sql>
+
+    <select id="selectHandoverPage" resultType="com.example.lostfound.vo.HandoverVO">
+        SELECT
+            h.*,
+            i.title AS item_title,
+            pu.nickname AS publisher_name,
+            au.nickname AS applicant_name
+        FROM handover_record h
+        LEFT JOIN lost_found_item i ON h.item_id = i.id
+        LEFT JOIN sys_user pu ON h.publisher_id = pu.id
+        LEFT JOIN sys_user au ON h.applicant_id = au.id
+        <include refid="handoverWhere"/>
+        ORDER BY h.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countHandoverPage" resultType="long">
+        SELECT COUNT(1)
+        FROM handover_record h
+        <include refid="handoverWhere"/>
+    </select>
+
+    <update id="updateAppointment">
+        UPDATE handover_record
+        SET appoint_time = #{appointTime},
+            appoint_location = #{appointLocation},
+            status = 'WAIT_CONFIRM'
+        WHERE id = #{id}
+          AND status IN ('WAIT_CONFIRM', 'APPOINTED')
+    </update>
+
+    <update id="confirmAppointment">
+        UPDATE handover_record
+        SET status = 'APPOINTED'
+        WHERE id = #{id}
+          AND status = 'WAIT_CONFIRM'
+          AND appoint_time IS NOT NULL
+          AND appoint_location IS NOT NULL
+    </update>
+
+    <update id="completeHandover">
+        UPDATE handover_record
+        SET status = 'COMPLETED',
+            complete_time = NOW()
+        WHERE id = #{id}
+          AND status = 'APPOINTED'
+    </update>
+
+    <update id="cancelHandover">
+        UPDATE handover_record
+        SET status = 'CANCELLED',
+            remark = #{remark}
+        WHERE id = #{id}
+          AND status IN ('WAIT_CONFIRM', 'APPOINTED')
+    </update>
+
+    <update id="updateRemark">
+        UPDATE handover_record
+        SET remark = #{remark}
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectExpiredHandovers" resultType="com.example.lostfound.entity.HandoverRecord">
+        SELECT *
+        FROM handover_record
+        WHERE appoint_time &lt; DATE_SUB(NOW(), INTERVAL 1 DAY)
+          AND status IN ('WAIT_CONFIRM', 'APPOINTED')
+        ORDER BY appoint_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="batchExpireHandovers">
+        UPDATE handover_record
+        SET status = 'EXPIRED'
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND status IN ('WAIT_CONFIRM', 'APPOINTED')
+    </update>
+</mapper>

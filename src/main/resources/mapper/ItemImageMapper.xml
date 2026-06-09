@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.ItemImageMapper">
+    <insert id="batchInsert">
+        INSERT INTO item_image(item_id, image_url, sort_order)
+        VALUES
+        <foreach collection="images" item="image" separator=",">
+            (#{image.itemId}, #{image.imageUrl}, #{image.sortOrder})
+        </foreach>
+    </insert>
+
+    <select id="selectUrlsByItemId" resultType="string">
+        SELECT image_url
+        FROM item_image
+        WHERE item_id = #{itemId}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <delete id="deleteByItemId">
+        DELETE FROM item_image WHERE item_id = #{itemId}
+    </delete>
+</mapper>

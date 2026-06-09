@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.StatusLogMapper">
+    <insert id="insert">
+        INSERT INTO status_log(biz_type, biz_id, old_status, new_status, operator_id, remark)
+        VALUES (#{bizType}, #{bizId}, #{oldStatus}, #{newStatus}, #{operatorId}, #{remark})
+    </insert>
+
+    <insert id="batchInsert">
+        INSERT INTO status_log(biz_type, biz_id, old_status, new_status, operator_id, remark)
+        VALUES
+        <foreach collection="logs" item="log" separator=",">
+            (#{log.bizType}, #{log.bizId}, #{log.oldStatus}, #{log.newStatus}, #{log.operatorId}, #{log.remark})
+        </foreach>
+    </insert>
+
+    <select id="selectByBiz" resultType="com.example.lostfound.entity.StatusLog">
+        SELECT * FROM status_log
+        WHERE biz_type = #{bizType} AND biz_id = #{bizId}
+        ORDER BY create_time ASC
+    </select>
+
+    <select id="selectPage" resultType="com.example.lostfound.entity.StatusLog">
+        SELECT * FROM status_log ORDER BY create_time DESC LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM status_log
+    </select>
+</mapper>

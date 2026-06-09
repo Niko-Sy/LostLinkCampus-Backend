@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.ClaimEvidenceMapper">
+    <insert id="batchInsert">
+        INSERT INTO claim_evidence(claim_id, evidence_url, sort_order)
+        VALUES
+        <foreach collection="evidences" item="evidence" separator=",">
+            (#{evidence.claimId}, #{evidence.evidenceUrl}, #{evidence.sortOrder})
+        </foreach>
+    </insert>
+
+    <select id="selectUrlsByClaimId" resultType="string">
+        SELECT evidence_url
+        FROM claim_evidence
+        WHERE claim_id = #{claimId}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+</mapper>

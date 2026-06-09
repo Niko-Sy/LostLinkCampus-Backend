@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.ClaimMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO claim_application(
+            item_id, applicant_id, applicant_phone, claim_desc, proof_info,
+            lost_time, lost_location, feature_desc, status
+        )
+        VALUES (
+            #{itemId}, #{applicantId}, #{applicantPhone}, #{claimDesc}, #{proofInfo},
+            #{lostTime}, #{lostLocation}, #{featureDesc}, #{status}
+        )
+    </insert>
+
+    <select id="selectById" resultType="com.example.lostfound.entity.ClaimApplication">
+        SELECT * FROM claim_application WHERE id = #{id}
+    </select>
+
+    <select id="selectByItemAndApplicant" resultType="com.example.lostfound.entity.ClaimApplication">
+        SELECT * FROM claim_application WHERE item_id = #{itemId} AND applicant_id = #{applicantId}
+    </select>
+
+    <select id="selectDetailById" resultType="com.example.lostfound.vo.ClaimDetailVO">
+        SELECT
+            ca.*,
+            i.title AS item_title,
+            i.user_id AS publisher_id,
+            u.nickname AS applicant_name
+        FROM claim_application ca
+        LEFT JOIN lost_found_item i ON ca.item_id = i.id
+        LEFT JOIN sys_user u ON ca.applicant_id = u.id
+        WHERE ca.id = #{id}
+    </select>
+
+    <sql id="claimWhere">
+        WHERE 1 = 1
+        <if test="itemId != null">AND ca.item_id = #{itemId}</if>
+        <if test="applicantId != null">AND ca.applicant_id = #{applicantId}</if>
+        <if test="status != null and status != ''">AND ca.status = #{status}</if>
+    </sql>
+
+    <select id="selectClaimPage" resultType="com.example.lostfound.vo.ClaimDetailVO">
+        SELECT
+            ca.*,
+            i.title AS item_title,
+            i.user_id AS publisher_id,
+            u.nickname AS applicant_name
+        FROM claim_application ca
+        LEFT JOIN lost_found_item i ON ca.item_id = i.id
+        LEFT JOIN sys_user u ON ca.applicant_id = u.id
+        <include refid="claimWhere"/>
+        ORDER BY ca.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countClaimPage" resultType="long">
+        SELECT COUNT(1)
+        FROM claim_application ca
+        <include refid="claimWhere"/>
+    </select>
+
+    <update id="updateNeedMore">
+        UPDATE claim_application
+        SET status = 'NEED_MORE',
+            review_user_id = #{adminId},
+            review_time = NOW(),
+            review_remark = #{remark},
+            supplement_deadline = #{deadline},
+            version = version + 1
+        WHERE id = #{claimId}
+          AND status = 'PENDING'
+    </update>
+
+    <update id="supplementClaim">
+        UPDATE claim_application
+        SET status = 'PENDING',
+            proof_info = COALESCE(#{proofInfo}, proof_info),
+            feature_desc = COALESCE(#{featureDesc}, feature_desc),
+            version = version + 1
+        WHERE id = #{claimId}
+          AND applicant_id = #{applicantId}
+          AND status = 'NEED_MORE'
+    </update>
+
+    <update id="approveClaim">
+        UPDATE claim_application
+        SET status = 'APPROVED',
+            review_user_id = #{adminId},
+            review_time = NOW(),
+            review_remark = #{remark},
+            version = version + 1
+        WHERE id = #{claimId}
+          AND status IN ('PENDING', 'NEED_MORE')
+    </update>
+
+    <update id="rejectClaim">
+        UPDATE claim_application
+        SET status = 'REJECTED',
+            review_user_id = #{adminId},
+            review_time = NOW(),
+            review_remark = #{remark},
+            version = version + 1
+        WHERE id = #{claimId}
+          AND status IN ('PENDING', 'NEED_MORE')
+    </update>
+
+    <update id="cancelClaim">
+        UPDATE claim_application
+        SET status = 'CANCELLED',
+            version = version + 1
+        WHERE id = #{claimId}
+          AND applicant_id = #{applicantId}
+          AND status IN ('PENDING', 'NEED_MORE')
+    </update>
+
+    <update id="completeClaim">
+        UPDATE claim_application
+        SET status = 'COMPLETED',
+            version = version + 1
+        WHERE id = #{claimId}
+          AND status = 'APPROVED'
+    </update>
+
+    <update id="invalidateOtherClaims">
+        UPDATE claim_application
+        SET status = 'INVALID',
+            version = version + 1
+        WHERE item_id = #{itemId}
+          AND id != #{approvedClaimId}
+          AND status IN ('PENDING', 'NEED_MORE')
+    </update>
+
+    <update id="invalidateClaimsByExpiredItems">
+        UPDATE claim_application
+        SET status = 'INVALID',
+            version = version + 1
+        WHERE item_id IN
+        <foreach collection="itemIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND status IN ('PENDING', 'NEED_MORE')
+    </update>
+
+    <select id="countActiveClaimsByItemId" resultType="int">
+        SELECT COUNT(1)
+        FROM claim_application
+        WHERE item_id = #{itemId}
+          AND status IN ('PENDING', 'NEED_MORE')
+    </select>
+
+    <select id="countUserClaimsByItemId" resultType="int">
+        SELECT COUNT(1)
+        FROM claim_application
+        WHERE item_id = #{itemId}
+          AND applicant_id = #{userId}
+          AND status IN ('PENDING', 'NEED_MORE', 'APPROVED', 'COMPLETED')
+    </select>
+
+    <update id="rollbackApprovedClaim">
+        UPDATE claim_application
+        SET status = #{status},
+            review_remark = #{remark},
+            version = version + 1
+        WHERE id = #{claimId}
+          AND status = 'APPROVED'
+    </update>
+</mapper>

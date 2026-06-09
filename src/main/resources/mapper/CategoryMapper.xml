@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.CategoryMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO item_category(category_name, icon, sort_order, status)
+        VALUES (#{categoryName}, #{icon}, #{sortOrder}, #{status})
+    </insert>
+
+    <select id="selectById" resultType="com.example.lostfound.entity.ItemCategory">
+        SELECT * FROM item_category WHERE id = #{id}
+    </select>
+
+    <select id="selectByName" resultType="com.example.lostfound.entity.ItemCategory">
+        SELECT * FROM item_category WHERE category_name = #{categoryName}
+    </select>
+
+    <select id="selectEnabledCategories" resultType="com.example.lostfound.entity.ItemCategory">
+        SELECT * FROM item_category WHERE status = 1 ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="selectAdminCategories" resultType="com.example.lostfound.entity.ItemCategory">
+        SELECT * FROM item_category ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <update id="update">
+        UPDATE item_category
+        SET category_name = #{categoryName}, icon = #{icon}, sort_order = #{sortOrder}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE item_category SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM item_category WHERE id = #{id}
+    </delete>
+
+    <select id="countItems" resultType="int">
+        SELECT COUNT(1) FROM lost_found_item WHERE category_id = #{id}
+    </select>
+</mapper>

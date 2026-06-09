@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lostfound.mapper.StatisticsMapper">
+    <select id="selectDashboardSummary" resultType="com.example.lostfound.vo.DashboardSummaryVO">
+        SELECT
+            (SELECT COUNT(1) FROM lost_found_item) AS total_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE DATE(create_time) = CURDATE()) AS today_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'PENDING_REVIEW') AS pending_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'AVAILABLE') AS available_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'CLAIMING') AS claiming_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'WAIT_HANDOVER') AS wait_handover_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'CLAIMED') AS claimed_items,
+            (SELECT COUNT(1) FROM lost_found_item WHERE status = 'EXPIRED') AS expired_items,
+            (SELECT COUNT(1) FROM sys_user) AS total_users,
+            (
+                SELECT IFNULL(ROUND(SUM(status = 'COMPLETED') / NULLIF(COUNT(1), 0) * 100, 2), 0)
+                FROM claim_application
+            ) AS claim_success_rate
+    </select>
+
+    <select id="countByItemStatus" resultType="com.example.lostfound.vo.NameValueVO">
+        SELECT status AS name, COUNT(1) AS value
+        FROM lost_found_item
+        GROUP BY status
+        ORDER BY value DESC
+    </select>
+
+    <select id="countByCategory" resultType="com.example.lostfound.vo.NameValueVO">
+        SELECT c.category_name AS name, COUNT(i.id) AS value
+        FROM item_category c
+        LEFT JOIN lost_found_item i ON c.id = i.category_id
+        GROUP BY c.id, c.category_name
+        ORDER BY value DESC
+    </select>
+
+    <select id="countMonthlyPublishTrend" resultType="com.example.lostfound.vo.MonthlyTrendVO">
+        SELECT DATE_FORMAT(create_time, '%Y-%m') AS month, COUNT(1) AS count
+        FROM lost_found_item
+        GROUP BY DATE_FORMAT(create_time, '%Y-%m')
+        ORDER BY month ASC
+    </select>
+
+    <select id="selectUserPublishRank" resultType="com.example.lostfound.vo.UserRankVO">
+        SELECT u.id AS user_id, u.nickname, COUNT(i.id) AS publish_count
+        FROM sys_user u
+        LEFT JOIN lost_found_item i ON u.id = i.user_id
+        WHERE u.role = 'USER'
+        GROUP BY u.id, u.nickname
+        ORDER BY publish_count DESC
+        LIMIT 10
+    </select>
+
+    <select id="selectClaimSuccessRate" resultType="com.example.lostfound.vo.ClaimSuccessRateVO">
+        SELECT
+            COUNT(1) AS total_claims,
+            SUM(status = 'COMPLETED') AS completed_claims,
+            IFNULL(ROUND(SUM(status = 'COMPLETED') / NULLIF(COUNT(1), 0) * 100, 2), 0) AS success_rate
+        FROM claim_application
+    </select>
+
+    <select id="countExpiredByMonth" resultType="com.example.lostfound.vo.NameValueVO">
+        SELECT DATE_FORMAT(update_time, '%Y-%m') AS name, COUNT(1) AS value
+        FROM lost_found_item
+        WHERE status = 'EXPIRED'
+        GROUP BY DATE_FORMAT(update_time, '%Y-%m')
+        ORDER BY name ASC
+    </select>
+
+    <select id="selectRecentPending" resultType="com.example.lostfound.vo.NameValueVO">
+        SELECT 'pending_items' AS name, COUNT(1) AS value
+        FROM lost_found_item
+        WHERE status = 'PENDING_REVIEW'
+        UNION ALL
+        SELECT 'pending_claims' AS name, COUNT(1) AS value
+        FROM claim_application
+        WHERE status IN ('PENDING', 'NEED_MORE')
+        UNION ALL
+        SELECT 'pending_handovers' AS name, COUNT(1) AS value
+        FROM handover_record
+        WHERE status IN ('WAIT_CONFIRM', 'APPOINTED')
+    </select>
+</mapper>
